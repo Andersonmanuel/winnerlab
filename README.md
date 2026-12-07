@@ -22,6 +22,14 @@ WinnerLab convierte una ficha de producto en una decisión de prueba, un embudo,
 
 .env.local está excluido de Git. El servidor escucha solo en 127.0.0.1 y la clave nunca se envía al navegador. Sin una clave configurada, funcionan los cálculos y el flyer con arte base; la estrategia y el visual generados requieren Gemini.
 
+## Desplegar en Render
+
+1. Crea un servicio **Web Service** conectado a `https://github.com/Andersonmanuel/winnerlab`, rama `main`, runtime Node, comando de compilación `npm install` y comando de inicio `npm start`.
+2. En **Environment**, agrega `GEMINI_API_KEY` con la clave de Google AI Studio y `APP_ACCESS_PASSWORD` con una contraseña larga y única. No subas ninguno de esos valores al repositorio.
+3. Render enlaza el servidor a `0.0.0.0` y usa el puerto `PORT` que proporciona. El acceso web y los endpoints de Gemini quedan protegidos por autenticación del navegador; usuario `winnerlab` y la contraseña que configuraste.
+
+En Render, la aplicación falla de forma cerrada mientras no esté configurada `APP_ACCESS_PASSWORD`. Las instancias gratuitas se duermen tras 15 minutos sin tráfico; el primer acceso posterior puede tardar cerca de un minuto.
+
 ## Métricas y fórmulas
 
 - Margen antes de anuncios: precio − producto − envío − preparación − otros costes variables − comisión de pago.
