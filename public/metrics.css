@@ -1,0 +1,18 @@
+.score-signals{grid-template-columns:repeat(5,minmax(0,1fr))}
+.observed-card{border:1px solid #e7e9e3;border-radius:11px;background:#fff;overflow:hidden}
+.observed-card summary{display:flex;justify-content:space-between;align-items:center;gap:6px;list-style:none;padding:12px 14px;color:#54695d;font-size:10px;font-weight:600;cursor:pointer}
+.observed-card summary::-webkit-details-marker{display:none}
+.observed-card summary small{color:#a1aaa2;font-size:8px}
+.observed-card[open] summary{border-bottom:1px solid #edf0ea}
+.observed-card>p{margin:9px 14px;color:#879289;font-size:9px;line-height:1.45}
+.observed-card .field-grid{padding:0 14px 4px}
+.observed-card .field{margin-bottom:10px}
+.observed-card .field label{font-size:9px}
+.observed-card .field input{min-height:34px;font-size:10px}
+.observed-card .with-prefix{height:34px}
+.observed-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:0 14px;padding:11px 0;border-top:1px solid #edf0ea}
+.observed-grid small{display:block;color:#909b92;font:8px var(--sans);letter-spacing:0}
+.observed-grid b{display:block;margin-top:4px;color:#435c4a;font:10px var(--mono)}
+.observed-card .assumptions-foot{margin:0 14px 12px;color:#9ba69d;font-size:8px}
+@media(max-width:520px){.score-signals{gap:2px}.score-signals span{font-size:7px}.observed-grid{grid-template-columns:repeat(2,1fr)}}
+
