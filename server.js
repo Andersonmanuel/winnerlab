@@ -1,11 +1,12 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, "public");
-const HOST = "127.0.0.1";
+const HOST = process.env.RENDER === "true" ? "0.0.0.0" : "127.0.0.1";
 
 function loadLocalEnvironment() {
   if (process.env.GEMINI_API_KEY) return;
@@ -22,6 +23,7 @@ function loadLocalEnvironment() {
     if (name === "GEMINI_API_KEY" && value && !process.env.GEMINI_API_KEY) process.env.GEMINI_API_KEY = value;
     if (name === "GEMINI_TEXT_MODEL" && value) process.env.GEMINI_TEXT_MODEL = value;
     if (name === "GEMINI_IMAGE_MODEL" && value) process.env.GEMINI_IMAGE_MODEL = value;
+    if (name === "APP_ACCESS_PASSWORD" && value && !process.env.APP_ACCESS_PASSWORD) process.env.APP_ACCESS_PASSWORD = value;
     if (name === "PORT" && value) process.env.PORT = value;
   }
 }
@@ -92,8 +94,10 @@ function allowSameOrigin(request) {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
-    return (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
-      && Number(parsed.port || 80) === PORT;
+    const localOrigin = (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+      && Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80)) === PORT;
+    const requestHost = String(request.headers.host || "").toLowerCase();
+    return localOrigin || Boolean(requestHost && parsed.host.toLowerCase() === requestHost);
   } catch { return false; }
 }
 
@@ -110,9 +114,44 @@ function withinRateLimit(request) {
   return current.count <= 18;
 }
 
+function hasValidAccess(request) {
+  const password = process.env.APP_ACCESS_PASSWORD;
+  if (!password) return process.env.RENDER !== "true";
+  const match = /^Basic\s+([A-Za-z0-9+/]+={0,2})$/i.exec(request.headers.authorization || "");
+  if (!match) return false;
+  let credentials;
+  try { credentials = Buffer.from(match[1], "base64").toString("utf8"); }
+  catch { return false; }
+  const separator = credentials.indexOf(":");
+  if (separator < 0 || credentials.slice(0, separator) !== "winnerlab") return false;
+  const actual = Buffer.from(credentials.slice(separator + 1));
+  const expected = Buffer.from(password);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function requireAccess(request, response) {
+  if (hasValidAccess(request)) return true;
+  if (!process.env.APP_ACCESS_PASSWORD && process.env.RENDER === "true") {
+    sendJson(response, 503, { error: "Configura APP_ACCESS_PASSWORD en las variables del servicio." });
+    return false;
+  }
+  if (!withinRateLimit(request)) {
+    sendJson(response, 429, { error: "Demasiados intentos. Espera unos minutos." });
+    return false;
+  }
+  response.writeHead(401, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "WWW-Authenticate": 'Basic realm="WinnerLab", charset="UTF-8"'
+  });
+  response.end("WinnerLab requiere una contraseña de acceso.");
+  return false;
+}
+
 async function callGemini(model, input, responseFormat) {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw Object.assign(new Error("Configura GEMINI_API_KEY en .env.local."), { status: 503 });
+  if (!apiKey) throw Object.assign(new Error("Configura GEMINI_API_KEY en las variables del servicio."), { status: 503 });
   const payload = { model, input };
   if (responseFormat) payload.response_format = responseFormat;
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
@@ -201,7 +240,7 @@ async function handleApi(request, response, route) {
   } catch (error) {
     const status = Number(error.status) || (error.name === "TimeoutError" ? 504 : 500);
     const message = status === 503
-      ? "Configura GEMINI_API_KEY en .env.local para activar Gemini."
+      ? "Configura GEMINI_API_KEY en las variables del servicio para activar Gemini."
       : status === 429
         ? "Gemini alcanzó el límite temporal. Revisa tu cuota e inténtalo más tarde."
         : status === 504
@@ -214,6 +253,7 @@ async function handleApi(request, response, route) {
 }
 
 const server = http.createServer((request, response) => {
+  if (!requireAccess(request, response)) return;
   let url;
   try { url = new URL(request.url, "http://" + HOST); }
   catch { response.writeHead(400); response.end("Solicitud inválida"); return; }
